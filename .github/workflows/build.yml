@@ -399,7 +399,7 @@ jobs:
           cmake -B build_macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$PWD/build_sdl2_mac/prefix" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
           cmake --build build_macos --parallel
-          SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy ctest --test-dir build_macos --output-on-failure
+          SDL_AUDIODRIVER=dummy ctest --test-dir build_macos --output-on-failure
           .venv/bin/python tools/bump_version.py --check
 
       - name: Package macOS App
