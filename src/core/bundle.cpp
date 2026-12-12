@@ -1,3 +1,7 @@
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <cstdint>
+#endif
 #include "bundle.h"
 
 #include <SDL.h>
@@ -36,6 +40,16 @@ std::filesystem::path executable_dir() {
     ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n > 0 && n < static_cast<ssize_t>(sizeof(buf))) {
         buf[n] = '\0';
+        return std::filesystem::u8path(buf).parent_path();
+    }
+#elif defined(__APPLE__)
+    // Finder launches apps with cwd=/, so resolve the real executable location.
+    char buf[4096];
+    uint32_t sz = static_cast<uint32_t>(sizeof(buf));
+    if (_NSGetExecutablePath(buf, &sz) == 0) {
+        std::error_code ec_real;
+        auto real = std::filesystem::canonical(std::filesystem::u8path(buf), ec_real);
+        if (!ec_real) return real.parent_path();
         return std::filesystem::u8path(buf).parent_path();
     }
 #endif
@@ -168,6 +182,18 @@ std::filesystem::path find_writable_data_root() {
     }
     if (const char* local_app = std::getenv("LOCALAPPDATA"); local_app && local_app[0] != '\0') {
         return std::filesystem::u8path(local_app) / "DavidKalilBraga" / "HeroesLore3";
+    }
+    return bundle_root;
+#elif defined(__APPLE__)
+    // Installed .app bundles must never be written to (breaks code signing and is
+    // wiped by updates). Dev trees (project.json / CMakeLists.txt beside the exe) keep local data.
+    std::filesystem::path bundle_root = find_project_or_exe_root();
+    std::error_code ec_mac;
+    if (std::filesystem::exists(bundle_root / "CMakeLists.txt", ec_mac) && is_dir_writable(bundle_root)) {
+        return bundle_root;
+    }
+    if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        return std::filesystem::u8path(home) / "Library" / "Application Support" / "DavidKalilBraga" / "HeroesLore3";
     }
     return bundle_root;
 #else

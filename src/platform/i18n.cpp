@@ -321,6 +321,8 @@ std::string get_target_asset_name() {
     return "heroes_lore_3_switch2.nro";
 #elif defined(__SWITCH__)
     return kAssetSwitchNro;
+#elif defined(__APPLE__)
+    return kAssetMacArm64;
 #else
     return kAssetLinuxX64;
 #endif

@@ -18,6 +18,7 @@
 #include <windows.h>
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #ifdef __SWITCH__
@@ -358,6 +359,65 @@ try {
         Start-Process -FilePath $ExePath -WorkingDirectory $InstallRoot | Out-Null
     }
 }
+)";
+    return ss.str();
+}
+
+std::string sh_quote(const std::string& v) {
+    std::string out = "'";
+    for (char c : v) {
+        if (c == '\'') out += "'\\''";
+        else out += c;
+    }
+    out += "'";
+    return out;
+}
+
+std::string build_macos_updater_script(
+    long target_pid,
+    const std::filesystem::path& zip_path,
+    const std::filesystem::path& app_path,
+    const std::filesystem::path& work_dir,
+    const std::filesystem::path& log_path) {
+    std::ostringstream ss;
+    ss << "#!/bin/sh\n"
+       << "PID=" << target_pid << "\n"
+       << "ZIP=" << sh_quote(zip_path.string()) << "\n"
+       << "APP=" << sh_quote(app_path.string()) << "\n"
+       << "WORK=" << sh_quote(work_dir.string()) << "\n"
+       << "LOG=" << sh_quote(log_path.string()) << "\n"
+       << R"(
+log() { echo "[$(date '+%Y-%m-%dT%H:%M:%S')] $1" >> "$LOG"; }
+log "Waiting for PID $PID to exit..."
+i=0
+while kill -0 "$PID" 2>/dev/null && [ $i -lt 240 ]; do sleep 0.25; i=$((i+1)); done
+sleep 0.5
+STAGE="$WORK/macos_staged"
+BACKUP="$WORK/macos_rollback.app"
+rm -rf "$STAGE" "$BACKUP"
+mkdir -p "$STAGE"
+if ! /usr/bin/ditto -x -k "$ZIP" "$STAGE" >> "$LOG" 2>&1 || [ ! -d "$STAGE/HeroesLore3.app" ]; then
+  log "Extraction failed; keeping current version"
+  rm -rf "$STAGE"
+  /usr/bin/open "$APP"
+  exit 1
+fi
+/usr/bin/xattr -cr "$STAGE/HeroesLore3.app" 2>/dev/null
+if ! /usr/bin/codesign -v "$STAGE/HeroesLore3.app" >> "$LOG" 2>&1; then
+  log "Signature check failed; keeping current version"
+  rm -rf "$STAGE"
+  /usr/bin/open "$APP"
+  exit 1
+fi
+if mv "$APP" "$BACKUP" && mv "$STAGE/HeroesLore3.app" "$APP"; then
+  log "Update applied; launching $APP"
+  rm -rf "$BACKUP" "$STAGE" "$ZIP"
+else
+  log "Swap failed; rolling back"
+  rm -rf "$APP"
+  [ -d "$BACKUP" ] && mv "$BACKUP" "$APP"
+fi
+/usr/bin/open "$APP"
 )";
     return ss.str();
 }
@@ -818,6 +878,40 @@ bool UpdateManager::install_ready_update(std::string* out_msg) {
 
     std::string ext = to_lower(dl_path.extension().string());
     if (ext == ".zip") {
+#ifdef __APPLE__
+        {
+            // install_root_ is <App>.app/Contents/MacOS when running from an installed bundle.
+            std::filesystem::path app_path = install_root_.parent_path().parent_path();
+            if (to_lower(app_path.extension().string()) == ".app") {
+                auto script_path = updates_dir_ / "update_macos.sh";
+                std::string script_text = build_macos_updater_script(
+                    static_cast<long>(::getpid()), dl_path, app_path, updates_dir_, updates_dir_ / "last_update.log");
+                if (!write_file_bytes(script_path, reinterpret_cast<const u8*>(script_text.data()), script_text.size())) {
+                    std::lock_guard<std::mutex> lk(mutex_);
+                    state_.phase = UpdatePhase::Error;
+                    state_.error_detail = "Failed writing macOS updater script";
+                    if (out_msg) *out_msg = state_.error_detail;
+                    return false;
+                }
+                ::chmod(script_path.c_str(), 0755);
+                std::string cmd = "nohup /bin/sh " + sh_quote(script_path.string()) + " >/dev/null 2>&1 &";
+                if (std::system(cmd.c_str()) != 0) {
+                    std::lock_guard<std::mutex> lk(mutex_);
+                    state_.phase = UpdatePhase::Error;
+                    state_.error_detail = "Failed launching macOS updater";
+                    if (out_msg) *out_msg = state_.error_detail;
+                    return false;
+                }
+                {
+                    std::lock_guard<std::mutex> lk(mutex_);
+                    state_.phase = UpdatePhase::Installing;
+                }
+                if (request_quit_cb_) request_quit_cb_();
+                if (out_msg) *out_msg = app_path.string();
+                return true;
+            }
+        }
+#endif
         auto staged_dir = updates_dir_ / "staged";
         std::filesystem::remove_all(staged_dir, ec);
         ZipArchive zf;

@@ -308,6 +308,71 @@ def prepare_linux_appdir(exe_path: Path, appdir: Path, bundle_libs: bool = True)
     print(f"OK: Staged Linux AppDir at {appdir}")
 
 
+def prepare_macos_app(exe_path: Path, out_dir: Path) -> Path:
+    """Build HeroesLore3.app (ad-hoc signed) and heroes_lore_3_macos_arm64.zip in out_dir."""
+    import plistlib
+    import re
+    import tempfile
+    from PIL import Image
+
+    if not exe_path.exists():
+        raise FileNotFoundError(f"macOS binary missing: {exe_path}")
+    out_dir = out_dir.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app = out_dir / "HeroesLore3.app"
+    if app.exists():
+        shutil.rmtree(app)
+    macos_dir = app / "Contents" / "MacOS"
+    res_dir = app / "Contents" / "Resources"
+    macos_dir.mkdir(parents=True)
+    res_dir.mkdir(parents=True)
+
+    dst_exe = macos_dir / "HeroesLore3"
+    shutil.copy2(exe_path, dst_exe)
+    dst_exe.chmod(0o755)
+
+    # The runtime looks for <exe dir>/assets, so keep assets beside the executable.
+    assets_dir = macos_dir / "assets"
+    write_verified_ipa(assets_dir / "game.ipa")
+    copy_runtime_overrides(assets_dir)
+
+    icon_src = Image.open(ROOT / "assets" / "icon.png").convert("RGBA")
+    with tempfile.TemporaryDirectory() as td:
+        iconset = Path(td) / "icon.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 64, 128, 256, 512):
+            icon_src.resize((size, size), _pil_lanczos()).save(iconset / f"icon_{size}x{size}.png")
+            icon_src.resize((size * 2, size * 2), _pil_lanczos()).save(iconset / f"icon_{size}x{size}@2x.png")
+        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(res_dir / "HeroesLore3.icns")], check=True)
+
+    version_h = (ROOT / "src" / "core" / "common.h").read_text(encoding="utf-8")
+    m = re.search(r'kPortVersion\s*=\s*"([^"]+)"', version_h)
+    version = m.group(1) if m else "1.0.0"
+    plist = {
+        "CFBundleName": APP_DISPLAY_NAME,
+        "CFBundleDisplayName": APP_DISPLAY_NAME,
+        "CFBundleIdentifier": "com.davidbraga.heroeslore3",
+        "CFBundleExecutable": "HeroesLore3",
+        "CFBundleIconFile": "HeroesLore3",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "LSMinimumSystemVersion": "12.0",
+        "NSHighResolutionCapable": True,
+        "LSApplicationCategoryType": "public.app-category.role-playing-games",
+    }
+    with open(app / "Contents" / "Info.plist", "wb") as f:
+        plistlib.dump(plist, f)
+
+    subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
+    zip_path = out_dir / "heroes_lore_3_macos_arm64.zip"
+    if zip_path.exists():
+        zip_path.unlink()
+    subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(zip_path)], check=True)
+    print(f"OK: Built {app} and {zip_path}")
+    return zip_path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -328,8 +393,14 @@ def main() -> int:
     p_lin.add_argument("--appdir", type=Path, default=ROOT / "AppDir")
     p_lin.add_argument("--no-libs", action="store_true")
 
+    p_mac = sub.add_parser("macos", help="Build HeroesLore3.app + macOS zip (ad-hoc signed)")
+    p_mac.add_argument("--exe", type=Path, required=True)
+    p_mac.add_argument("--out", type=Path, default=ROOT / "dist")
+
     args = parser.parse_args()
-    if args.cmd == "extract-ipa":
+    if args.cmd == "macos":
+        prepare_macos_app(args.exe, args.out)
+    elif args.cmd == "extract-ipa":
         write_verified_ipa(args.out)
         print(f"OK: Extracted verified game.ipa to {args.out}")
     elif args.cmd == "android":

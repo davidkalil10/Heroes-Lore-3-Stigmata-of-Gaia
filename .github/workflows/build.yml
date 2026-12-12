@@ -1,4 +1,4 @@
-name: Build Multiplatform & Release (Windows, Linux, Android, Switch, Switch 2)
+name: Build Multiplatform & Release (Windows, Linux, macOS, Android, Switch, Switch 2)
 
 on:
   push:
@@ -16,7 +16,7 @@ on:
       release_tag:
         description: 'Release tag (e.g. v1.0.3, used when dispatch creates a release)'
         required: false
-        default: 'v1.0.8'
+        default: 'v1.0.9'
       prerelease:
         description: 'Publish as prerelease? (true keeps /releases/latest untouched while testing)'
         required: false
@@ -356,9 +356,67 @@ jobs:
     permissions:
       contents: read
 
+  # ============================================================================
+  # macOS arm64 (ad-hoc signed .app inside a ZIP)
+  # ============================================================================
+  build-macos:
+    name: macOS arm64 (.app ZIP)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install macOS Build Dependencies
+        run: |
+          brew install cmake ninja pkg-config
+          python3 -m venv .venv
+          .venv/bin/pip install pillow
+
+      - name: Cache Third-Party Sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/unicorn
+            third_party/SDL2
+          key: ${{ runner.os }}-deps-unicorn-8028ec43-sdl-2.30.12
+
+      - name: Fetch Third-Party Dependencies (macOS)
+        run: |
+          .venv/bin/python tools/fetch_build_deps.py --linux --sdl
+          .venv/bin/python tools/prepare_platform_assets.py extract-ipa
+
+      - name: Build Static SDL2
+        run: |
+          cmake -S third_party/SDL2 -B build_sdl2_mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF \
+            -DCMAKE_INSTALL_PREFIX="$PWD/build_sdl2_mac/prefix" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build_sdl2_mac --parallel
+          cmake --install build_sdl2_mac
+
+      - name: Build & Test macOS Binary
+        run: |
+          cmake -B build_macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/build_sdl2_mac/prefix" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build_macos --parallel
+          SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy ctest --test-dir build_macos --output-on-failure
+          .venv/bin/python tools/bump_version.py --check
+
+      - name: Package macOS App
+        run: |
+          .venv/bin/python tools/prepare_platform_assets.py macos --exe build_macos/HeroesLore3 --out dist
+          ls -lh dist/heroes_lore_3_macos_arm64.zip
+
+      - name: Upload macOS ZIP (Unarchived)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/heroes_lore_3_macos_arm64.zip
+          archive: false
+          if-no-files-found: error
+
   release:
     name: Publish Multiplatform GitHub Release
-    needs: [ build-windows, build-linux, build-android, build-switch, build-switch2 ]
+    needs: [ build-windows, build-linux, build-macos, build-android, build-switch, build-switch2 ]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
     runs-on: ubuntu-latest
     permissions:
@@ -397,6 +455,7 @@ jobs:
             HeroesLore3.exe \
             heroes_lore_3_windows_x64.zip \
             heroes_lore_3_linux_x86_64.AppImage \
+            heroes_lore_3_macos_arm64.zip \
             heroes_lore_3_android_arm64.apk \
             heroes_lore_3_android_universal.apk \
             heroes_lore_3.nro; do
@@ -407,6 +466,7 @@ jobs:
           sha256sum HeroesLore3.exe \
             heroes_lore_3_windows_x64.zip \
             heroes_lore_3_linux_x86_64.AppImage \
+            heroes_lore_3_macos_arm64.zip \
             heroes_lore_3_android_arm64.apk \
             heroes_lore_3_android_universal.apk \
             heroes_lore_3.nro \
@@ -429,6 +489,7 @@ jobs:
             release_staging/HeroesLore3.exe
             release_staging/heroes_lore_3_windows_x64.zip
             release_staging/heroes_lore_3_linux_x86_64.AppImage
+            release_staging/heroes_lore_3_macos_arm64.zip
             release_staging/heroes_lore_3_android_arm64.apk
             release_staging/heroes_lore_3_android_universal.apk
             release_staging/heroes_lore_3.nro
