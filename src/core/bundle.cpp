@@ -141,6 +141,10 @@ std::filesystem::path find_project_or_exe_root() {
 #else
     std::error_code ec;
     std::vector<std::filesystem::path> seeds;
+#ifdef __APPLE__
+    // Installed .app: assets live in <App>.app/Contents/Resources/assets.
+    seeds.push_back(executable_dir().parent_path() / "Resources");
+#endif
     seeds.push_back(executable_dir());
     seeds.push_back(std::filesystem::current_path(ec));
 

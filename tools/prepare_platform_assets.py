@@ -331,8 +331,9 @@ def prepare_macos_app(exe_path: Path, out_dir: Path) -> Path:
     shutil.copy2(exe_path, dst_exe)
     dst_exe.chmod(0o755)
 
-    # The runtime looks for <exe dir>/assets, so keep assets beside the executable.
-    assets_dir = macos_dir / "assets"
+    # Assets go in Contents/Resources (sealed by the bundle signature, not per-file xattrs,
+    # so they survive xattr -cr / zip round trips). The runtime checks ../Resources first.
+    assets_dir = res_dir / "assets"
     write_verified_ipa(assets_dir / "game.ipa")
     copy_runtime_overrides(assets_dir)
 

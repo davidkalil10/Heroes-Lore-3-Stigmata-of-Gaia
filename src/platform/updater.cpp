@@ -402,7 +402,7 @@ if ! /usr/bin/ditto -x -k "$ZIP" "$STAGE" >> "$LOG" 2>&1 || [ ! -d "$STAGE/Heroe
   /usr/bin/open "$APP"
   exit 1
 fi
-/usr/bin/xattr -cr "$STAGE/HeroesLore3.app" 2>/dev/null
+/usr/bin/xattr -dr com.apple.quarantine "$STAGE/HeroesLore3.app" 2>/dev/null
 if ! /usr/bin/codesign -v "$STAGE/HeroesLore3.app" >> "$LOG" 2>&1; then
   log "Signature check failed; keeping current version"
   rm -rf "$STAGE"
