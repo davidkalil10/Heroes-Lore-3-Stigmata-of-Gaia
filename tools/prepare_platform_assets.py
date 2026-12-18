@@ -374,6 +374,43 @@ def prepare_macos_app(exe_path: Path, out_dir: Path) -> Path:
     return zip_path
 
 
+def prepare_ios_app(app_path: Path, ipa_out: Path | None = None) -> None:
+    """Stage verified game.ipa, runtime overrides, and iOS app icons into HeroesLore3.app (and optional .ipa)."""
+    import tempfile
+    from PIL import Image
+
+    app_path = app_path.resolve()
+    if not app_path.is_dir():
+        raise FileNotFoundError(f"iOS .app bundle missing: {app_path}")
+
+    assets_dir = app_path / "assets"
+    write_verified_ipa(assets_dir / "game.ipa")
+    copy_runtime_overrides(assets_dir)
+
+    icon_src = Image.open(ROOT / "assets" / "icon.png").convert("RGB")
+    ios_icons = (
+        ("AppIcon60x60@2x.png", 120),
+        ("AppIcon60x60@3x.png", 180),
+        ("AppIcon76x76@2x.png", 152),
+    )
+    for fname, px in ios_icons:
+        icon_src.resize((px, px), _pil_lanczos()).save(app_path / fname, format="PNG")
+
+    if ipa_out is not None:
+        ipa_out = ipa_out.resolve()
+        ipa_out.parent.mkdir(parents=True, exist_ok=True)
+        if ipa_out.exists():
+            ipa_out.unlink()
+        with tempfile.TemporaryDirectory() as td:
+            payload_dir = Path(td) / "Payload"
+            payload_dir.mkdir()
+            shutil.copytree(app_path, payload_dir / "HeroesLore3.app", symlinks=True)
+            subprocess.run(["ditto", "-c", "-k", "--keepParent", str(payload_dir), str(ipa_out)], check=True)
+        print(f"OK: Staged iOS bundle {app_path} and packaged {ipa_out}")
+    else:
+        print(f"OK: Staged iOS bundle {app_path}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -398,9 +435,15 @@ def main() -> int:
     p_mac.add_argument("--exe", type=Path, required=True)
     p_mac.add_argument("--out", type=Path, default=ROOT / "dist")
 
+    p_ios = sub.add_parser("ios", help="Stage assets/icons into iOS .app bundle and optionally package .ipa")
+    p_ios.add_argument("--app", type=Path, required=True)
+    p_ios.add_argument("--ipa-out", type=Path, default=None)
+
     args = parser.parse_args()
     if args.cmd == "macos":
         prepare_macos_app(args.exe, args.out)
+    elif args.cmd == "ios":
+        prepare_ios_app(args.app, args.ipa_out)
     elif args.cmd == "extract-ipa":
         write_verified_ipa(args.out)
         print(f"OK: Extracted verified game.ipa to {args.out}")

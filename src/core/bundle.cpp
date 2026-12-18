@@ -1,4 +1,5 @@
 #ifdef __APPLE__
+#include <TargetConditionals.h>
 #include <mach-o/dyld.h>
 #include <cstdint>
 #endif
@@ -188,6 +189,16 @@ std::filesystem::path find_writable_data_root() {
         return std::filesystem::u8path(local_app) / "DavidKalilBraga" / "HeroesLore3";
     }
     return bundle_root;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    if (char* pref = SDL_GetPrefPath("DavidKalilBraga", "HeroesLore3")) {
+        std::filesystem::path p = std::filesystem::u8path(pref);
+        SDL_free(pref);
+        return p;
+    }
+    if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        return std::filesystem::u8path(home) / "Documents" / "HeroesLore3";
+    }
+    return std::filesystem::path(".");
 #elif defined(__APPLE__)
     // Installed .app bundles must never be written to (breaks code signing and is
     // wiped by updates). Dev trees (project.json / CMakeLists.txt beside the exe) keep local data.

@@ -1,3 +1,23 @@
+## Heroes Lore 3: Stigmata of Gaia Recomp `v1.0.10`
+
+### Novidades da `v1.0.10` (`Android versionCode 11`)
+- **Novo porte nativo para iOS (`arm64` — `heroes_lore_3_ios.ipa`)**:
+  - Execução 100% compatível com dispositivos iOS sem jailbreak (via **Unicorn-TCI + ArmFastCpu**, sem JIT).
+  - Renderização OpenGL ES 2.0 com suporte a **Retina HighDPI** (`SDL_GL_GetDrawableSize`), modo paisagem em tela cheia e suporte nativo a toque.
+  - Suporte completo a `UIScene` (`HLSceneDelegate` + swizzle de `UIWindow`) para compatibilidade com iOS 27+.
+  - Cliente HTTP nativo via `NSURLSession` para **Cloud Save (Google Drive)** e verificação de atualizações no GitHub Releases (abre a página de releases no Safari).
+  - Ícones do app (`AppIcon60x60@2x/3x` e `AppIcon76x76@2x`) e saves persistentes no sandbox do aplicativo.
+- **macOS Apple Silicon (`arm64` — `heroes_lore_3_macos_arm64.zip`)**:
+  - Pacote `.app` nativo com assinatura ad-hoc, assets em `Contents/Resources`, Cloud Save no Google Drive e auto-updater integrado.
+- **CI / GitHub Actions**:
+  - Builds de macOS e iOS unificados em um único job `macos-15`, com retenção de 1 dia para artefatos temporários de build.
+
+### Como instalar no iOS / macOS
+- **iOS (`heroes_lore_3_ios.ipa`)**: `.ipa` não assinado para sideload via **AltStore**, **SideStore**, **Sideloadly** ou **TrollStore**.
+- **macOS (`heroes_lore_3_macos_arm64.zip`)**: extraia o `.zip`, mova `HeroesLore3.app` para `/Applications` (ou `~/Applications`) e, na primeira abertura, remova a quarentena com `xattr -d com.apple.quarantine HeroesLore3.app` caso o Gatekeeper bloqueie.
+
+---
+
 ## Heroes Lore 3: Stigmata of Gaia Recomp `v1.0.8`
 
 ### What's New in `v1.0.8` (`Android versionCode 9`)

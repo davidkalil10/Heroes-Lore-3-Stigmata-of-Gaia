@@ -11,6 +11,7 @@ inline constexpr const char* kAboutAuthor = "David Kalil Braga";
 inline constexpr const char* kAboutYear = "2026";
 inline constexpr const char* kAssetWindowsX64 = "heroes_lore_3_windows_x64.zip";
 inline constexpr const char* kAssetMacArm64 = "heroes_lore_3_macos_arm64.zip";
+inline constexpr const char* kAssetIosIpa = "heroes_lore_3_ios.ipa";
 inline constexpr const char* kAssetLinuxX64 = "heroes_lore_3_linux_x86_64.AppImage";
 inline constexpr const char* kAssetAndroidApk = "heroes_lore_3_android_universal.apk";
 inline constexpr const char* kAssetSwitchNro = "heroes_lore_3.nro";

@@ -21,6 +21,10 @@
 #include <unistd.h>
 #endif
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -590,7 +594,7 @@ UpdateManager::UpdateManager(
         // Standalone C++ deployment has HeroesLore3.exe beside assets/ and lacks CMakeLists.txt
         is_standalone_ = std::filesystem::exists(install_root_ / "HeroesLore3.exe", ec) &&
                          !std::filesystem::exists(install_root_ / "CMakeLists.txt", ec);
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
         is_standalone_ = true;
 #else
         is_standalone_ = !std::filesystem::exists(install_root_ / "CMakeLists.txt", ec);
@@ -761,6 +765,15 @@ void UpdateManager::run_check(bool startup) {
 }
 
 bool UpdateManager::start_download() {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    std::string url;
+    {
+        std::lock_guard<std::mutex> lk(mutex_);
+        url = (state_.has_release && !state_.release.html_url.empty()) ? state_.release.html_url : releases_url();
+    }
+    open_url_in_browser(url);
+    return true;
+#else
     UpdateReleaseInfo rel;
     {
         std::lock_guard<std::mutex> lk(mutex_);
@@ -784,6 +797,7 @@ bool UpdateManager::start_download() {
         worker_running_ = false;
     });
     return true;
+#endif
 }
 
 void UpdateManager::run_download(UpdateReleaseInfo rel) {
@@ -878,7 +892,7 @@ bool UpdateManager::install_ready_update(std::string* out_msg) {
 
     std::string ext = to_lower(dl_path.extension().string());
     if (ext == ".zip") {
-#ifdef __APPLE__
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
         {
             // install_root_ is <App>.app/Contents/MacOS when running from an installed bundle.
             std::filesystem::path app_path = install_root_.parent_path().parent_path();

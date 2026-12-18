@@ -2,6 +2,10 @@
 #include "../core/common.h"
 #include "display_config.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <unordered_map>
 
 namespace hl3 {
@@ -321,6 +325,8 @@ std::string get_target_asset_name() {
     return "heroes_lore_3_switch2.nro";
 #elif defined(__SWITCH__)
     return kAssetSwitchNro;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    return kAssetIosIpa;
 #elif defined(__APPLE__)
     return kAssetMacArm64;
 #else

@@ -8,6 +8,10 @@
 #include <mutex>
 #include <sstream>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -16,6 +20,8 @@
 #elif defined(__ANDROID__)
 #include <SDL.h>
 #include <jni.h>
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+#include "ios_http.h"
 #else
 #include <curl/curl.h>
 #include <fcntl.h>
@@ -156,6 +162,8 @@ bool clear_jni_exception(JNIEnv* env, std::string& out_err, const char* fallback
     out_err = fallback ? fallback : "JNI call threw an exception";
     return true;
 }
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+// iOS uses NSURLSession via ios_http.mm
 #else
 void ensure_curl_global_init() {
     static std::once_flag once;
@@ -508,6 +516,8 @@ HttpResponse http_execute(
     }
     env->DeleteLocalRef(res_arr);
     return resp;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    return ios_http_execute(method, url, headers, body, timeout_sec);
 #else
     ensure_curl_global_init();
     CURL* curl = curl_easy_init();
@@ -820,6 +830,18 @@ bool http_download_file(
     out_sha256 = s2;
     out_written = static_cast<size_t>(std::max<jlong>(0, written));
     return true;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    (void)url;
+    (void)dest_path;
+    (void)user_agent;
+    (void)max_bytes;
+    (void)progress_cb;
+    (void)stop_flag;
+    (void)out_final_url;
+    (void)out_sha256;
+    (void)out_written;
+    out_err = "Direct file download not supported on iOS; open GitHub Releases in Safari.";
+    return false;
 #else
     ensure_curl_global_init();
     std::error_code ec;
@@ -1046,6 +1068,8 @@ void open_url_in_browser(const std::string& url) {
     if (jurl) act.env->DeleteLocalRef(jurl);
     std::string ignored;
     clear_jni_exception(act.env, ignored, "openUrl");
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    ios_open_url(url);
 #elif defined(__linux__) && !defined(__ANDROID__)
     launch_xdg_open(url);
 #else

@@ -1,4 +1,8 @@
 #include "cloud_save.h"
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include "../core/bundle.h"
 #include "../core/json_mini.h"
 
@@ -111,6 +115,8 @@ std::string cloud_platform_name() {
     return "Android";
 #elif defined(__SWITCH__)
     return "Switch";
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    return "iOS";
 #elif defined(__APPLE__)
     return "macOS";
 #else

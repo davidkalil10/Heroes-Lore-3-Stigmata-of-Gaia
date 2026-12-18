@@ -12,6 +12,15 @@
 #include "platform/updater.h"
 
 #include <SDL.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#define HL3_IS_IOS 1
+#endif
+#endif
+#ifndef HL3_IS_IOS
+#define HL3_IS_IOS 0
+#endif
 #ifdef _WIN32
 #include <SDL_syswm.h>
 #endif
@@ -252,6 +261,10 @@ private:
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
         fullscreen_ = true;
+#elif HL3_IS_IOS
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        fullscreen_ = true;
 #else
 #ifdef __SWITCH__
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
@@ -266,7 +279,7 @@ private:
         SDL_GameControllerEventState(SDL_ENABLE);
         SDL_JoystickEventState(SDL_ENABLE);
 
-#if defined(__ANDROID__) || defined(__SWITCH__)
+#if defined(__ANDROID__) || defined(__SWITCH__) || HL3_IS_IOS
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -290,7 +303,11 @@ private:
                 win_w_ = dm.w;
                 win_h_ = dm.h;
             }
+#if HL3_IS_IOS
+            flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI;
+#else
             flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#endif
         } else {
             flags |= SDL_WINDOW_RESIZABLE;
         }
@@ -298,6 +315,8 @@ private:
         std::string title =
 #if defined(__ANDROID__)
             std::string("Heroes Lore 3: Stigmata of Gaia Recomp v") + kPortVersion + " (Android)";
+#elif HL3_IS_IOS
+            std::string("Heroes Lore 3: Stigmata of Gaia Recomp v") + kPortVersion + " (iOS)";
 #elif defined(__SWITCH__)
             std::string("Heroes Lore 3: Stigmata of Gaia Recomp v") + kPortVersion + " (Switch)";
 #elif defined(__linux__)
@@ -326,7 +345,11 @@ private:
             SDL_GL_SetSwapInterval(0);
         }
 
+#if HL3_IS_IOS
+        SDL_GL_GetDrawableSize(window_, &win_w_, &win_h_);
+#else
         SDL_GetWindowSize(window_, &win_w_, &win_h_);
+#endif
         if (!opts_.headless) {
             SDL_ShowWindow(window_);
             SDL_RaiseWindow(window_);
@@ -410,7 +433,7 @@ private:
     }
 
     void apply_window_icons() {
-#if !defined(__ANDROID__) && !defined(__SWITCH__)
+#if !defined(__ANDROID__) && !defined(__SWITCH__) && !HL3_IS_IOS
         std::filesystem::path png_path = resolve_asset_file(root_dir_, "icon.png");
         if (!png_path.empty()) {
             int w = 0, h = 0;
@@ -607,6 +630,16 @@ private:
     }
 
     void apply_client_size(int new_w, int new_h) {
+#if HL3_IS_IOS
+        if (window_) {
+            int dw = 0, dh = 0;
+            SDL_GL_GetDrawableSize(window_, &dw, &dh);
+            if (dw >= 320 && dh >= 240) {
+                new_w = dw;
+                new_h = dh;
+            }
+        }
+#endif
         new_w = std::max(320, new_w);
         new_h = std::max(240, new_h);
         if (new_w == win_w_ && new_h == win_h_) return;
@@ -622,7 +655,11 @@ private:
     void sync_window_size() {
         if (opts_.frames > 0 || !window_) return;
         int w = 0, h = 0;
+#if HL3_IS_IOS
+        SDL_GL_GetDrawableSize(window_, &w, &h);
+#else
         SDL_GetWindowSize(window_, &w, &h);
+#endif
         if (w >= 320 && h >= 240 && (w != win_w_ || h != win_h_)) {
             apply_client_size(w, h);
         }
@@ -801,7 +838,11 @@ private:
                 if (audio_) audio_->set_paused(false);
                 if (window_) {
                     int w = 0, h = 0;
+#if HL3_IS_IOS
+                    SDL_GL_GetDrawableSize(window_, &w, &h);
+#else
                     SDL_GetWindowSize(window_, &w, &h);
+#endif
                     if (w >= 320 && h >= 240) apply_client_size(w, h);
                 }
                 continue;

@@ -12,6 +12,11 @@ endif()
 
 option(HL3_SWITCH "Build for Nintendo Switch (devkitA64 + libnx + Unicorn TCI)" OFF)
 option(HL3_TCI "Use Unicorn TCI interpreter backend" ${HL3_SWITCH})
+if(IOS)
+    set(HL3_TCI ON CACHE BOOL "Use Unicorn TCI interpreter backend" FORCE)
+    set(ENV{ARCHFLAGS} "-arch arm64")
+    enable_language(OBJC OBJCXX)
+endif()
 
 # Unicorn 2 ARMv6 engine (static library, ARM target only for fast builds)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -47,6 +52,13 @@ if(ANDROID)
     set(SDL_VULKAN OFF CACHE BOOL "" FORCE)
     add_subdirectory(third_party/SDL2 SDL2-build)
     set(HL3_SDL2_TARGET SDL2::SDL2)
+elseif(IOS)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    set(SDL_VULKAN OFF CACHE BOOL "" FORCE)
+    add_subdirectory(third_party/SDL2 SDL2-build)
+    set(HL3_SDL2_TARGET SDL2::SDL2-static)
 elseif(HL3_SWITCH2)
     # Switch 1's sdl2.pc embeds absolute libnx/Mesa paths. Find only the
     # reusable C libraries here; take startup and graphics from Switch 2.
@@ -139,6 +151,13 @@ if(WIN32)
     target_link_libraries(hl3_core PUBLIC opengl32 winhttp shell32 gdi32 ole32)
 elseif(ANDROID)
     target_link_libraries(hl3_core PUBLIC log android)
+elseif(IOS)
+    target_sources(hl3_core PRIVATE src/platform/ios_http.mm)
+    target_link_libraries(hl3_core PUBLIC
+        "-framework Foundation"
+        "-framework UIKit"
+        "-framework OpenGLES"
+    )
 elseif(HL3_SWITCH2)
     target_compile_definitions(hl3_core PUBLIC SDL_MAIN_HANDLED CURL_STATICLIB)
     target_link_libraries(hl3_core PUBLIC
@@ -184,8 +203,19 @@ else()
         list(APPEND HL3_APP_SOURCES assets/hl3.rc)
     endif()
 
-    add_executable(HeroesLore3 ${HL3_APP_SOURCES})
-    hl3_configure_exe(HeroesLore3)
+    if(IOS)
+        add_executable(HeroesLore3 MACOSX_BUNDLE ${HL3_APP_SOURCES})
+        target_link_libraries(HeroesLore3 PRIVATE SDL2::SDL2main)
+        hl3_configure_exe(HeroesLore3)
+        set_target_properties(HeroesLore3 PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist"
+            XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
+            XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
+        )
+    else()
+        add_executable(HeroesLore3 ${HL3_APP_SOURCES})
+        hl3_configure_exe(HeroesLore3)
+    endif()
     if(HL3_SWITCH)
         target_sources(HeroesLore3 PRIVATE platforms/switch/unicorn_os.c)
         target_include_directories(HeroesLore3 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platforms/switch/compat)
